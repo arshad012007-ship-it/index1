@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kampus Byte — Student Canteen Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col">
+  <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+  <main id="user-root" class="flex-1"></main>
+
+  <footer class="bg-white border-t border-slate-200 py-4 px-6 mt-auto">
+    <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <div>
+        <strong class="text-slate-800">Kampus Byte</strong>
+        <span>•</span>
+        <span id="user-date-display">28 Nov 2026</span>
+        <span>•</span>
+        <span>Smart bytes for a smarter campus.</span>
+      </div>
+      <span id="sb-status-badge" class="text-[11px] font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
+        Connecting Supabase...
+      </span>
+    </div>
+  </footer>
+
+  <!-- Payment & Token Modal -->
+  <div id="user-modal" class="fixed inset-0 bg-slate-900/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="p-4 bg-slate-900 text-white flex items-center justify-between">
+        <div>
+          <h3 id="user-modal-title" class="font-bold text-base">Complete Payment</h3>
+          <p id="user-modal-subtitle" class="text-xs text-orange-300">Scan Canteen UPI QR &amp; Generate Token</p>
+        </div>
+        <button type="button" data-action="close-user-modal" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-300">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="user-modal-body" class="p-5 overflow-y-auto space-y-4"></div>
+    </div>
+  </div>
+
+  <script>
+    const USER_SESSION_KEY = 'kb_student_session_v2';
+    const SUPABASE_URL = 'https://qxphdfqronwfaswjczto.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_Z8bUYwsnwPyWiTJLY7v1tw_pt9-FYmK';
+    const ROW_ID = 'main_state';
+    const STORAGE_KEY = 'kampus_byte_shared_v2';
+
+    let sbClient = null;
+    try {
+      if (window.supabase && typeof window.supabase.createClient === 'function') {
+        sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+          auth: { persistSession: false, autoRefreshToken: false }
+        });
+      }
+    } catch (err) {
+      console.warn('Supabase client init warning:', err);
+    }
+
+    function getLogoSVG(size = 44) {
+      return `<svg width="${size}" height="${size}" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0">
+  <circle cx="60" cy="60" r="56" fill="#FFFFFF" stroke="#EA580C" stroke-width="5"/>
+  <circle cx="60" cy="60" r="49" fill="none" stroke="#1E3A8A" stroke-width="3"/>
+  <rect x="34" y="34" width="52" height="30" rx="3" fill="#DC2626"/>
+  <rect x="44" y="27" width="32" height="37" rx="3" fill="#B91C1C"/>
+  <rect x="49" y="32" width="6" height="6" rx="1" fill="#DBEAFE"/>
+  <rect x="57" y="32" width="6" height="6" rx="1" fill="#DBEAFE"/>
+  <rect x="65" y="32" width="6" height="6" rx="1" fill="#DBEAFE"/>
+  <rect x="49" y="42" width="6" height="6" rx="1" fill="#DBEAFE"/>
+  <rect x="57" y="42" width="6" height="6" rx="1" fill="#DBEAFE"/>
+  <rect x="65" y="42" width="6" height="6" rx="1" fill="#DBEAFE"/>
+  <rect x="38" y="40" width="5" height="5" rx="1" fill="#FEF3C7"/>
+  <rect x="77" y="40" width="5" height="5" rx="1" fill="#FEF3C7"/>
+  <path d="M22 86C42 74 78 74 98 86" stroke="#EA580C" stroke-width="5" stroke-linecap="round"/>
+  <path d="M26 92C45 82 75 82 94 92" stroke="#1E3A8A" stroke-width="4" stroke-linecap="round"/>
+  <path d="M26 48H35V64L49 48H60L44 65L61 84H49L35 68V84H26V48Z" fill="#1E3A8A" stroke="#F97316" stroke-width="2"/>
+  <text x="58" y="74" fill="#1E3A8A" font-family="Arial, sans-serif" font-weight="900" font-size="14">ampus</text>
+  <text x="64" y="87" fill="#EA580C" font-family="Arial, sans-serif" font-weight="900" font-size="14">Byte</text>
+  <path d="M95 44V56M93 44V50M97 44V50" stroke="#1E3A8A" stroke-width="2" stroke-linecap="round"/>
+  <ellipse cx="102" cy="48" rx="2.5" ry="4" fill="#EA580C"/>
+  <path d="M102 52V56" stroke="#EA580C" stroke-width="2" stroke-linecap="round"/>
+  <path d="M24 96C24 91 30 89 34 92C31 96 27 98 24 96Z" fill="#16A34A"/>
+  <path d="M86 95C88 90 94 89 97 93C93 96 89 97 86 95Z" fill="#16A34A"/>
+</svg>`;
+    }
+
+    const DEFAULT_STATE = {
+      websiteClosed: false,
+      shutdownMessage: 'Kampus Byte is currently closed by the Master Administrator.',
+      masterQrImage: '',
+      masterUpiId: 'kampusbyte@upi',
+      canteenUpiIds: {
+        'Bawarchi': 'bawarchi.kb@upi',
+        'Central Cafeteria': 'cafeteria.kb@upi',
+        'Fruit E Junction': 'fruite.kb@upi'
+      },
+      canteens: ['Bawarchi', 'Central Cafeteria', 'Fruit E Junction'],
+      canteenPasswords: {
+        'Bawarchi': '1111',
+        'Central Cafeteria': '2222',
+        'Fruit E Junction': '3333'
+      },
+      canteenLanguages: {
+        'Bawarchi': 'en',
+        'Central Cafeteria': 'en',
+        'Fruit E Junction': 'en'
+      },
+      masterPin: '9999',
+      contacts: [
+        { id: 'c1', name: 'Adarsh Gupta', phone: '+99909 18519' },
+        { id: 'c2', name: 'Naitik Dubey', phone: '9302565698' }
+      ],
+      userFormFields: [
+        { key: 'name', label: 'Student Name', placeholder: 'Full name', enabled: true, required: true },
+        { key: 'mobile', label: 'Mobile Number', placeholder: '10-digit mobile number', enabled: true, required: true },
+        { key: 'course', label: 'Course / Branch', placeholder: 'e.g. B.Tech CSE', enabled: true, required: true }
+      ],
+      broadcastAds: [
+        {
+          id: 'ad1',
+          title: 'Campus Flash Treat!',
+          caption: 'Freshly made snacks & drinks ready at your campus canteens.',
+          imageUrl: '',
+          active: true,
+          createdAt: '2026-11-28'
+        }
+      ],
+      menu: [
+        { id: 'm1', canteen: 'Bawarchi', name: 'Paneer Tikka Roll', price: 85, category: 'Rolls & Wraps', available: true, veg: true },
+        { id: 'm2', canteen: 'Bawarchi', name: 'Hyderabadi Veg Biryani', price: 110, category: 'Meals', available: true, veg: true },
+        { id: 'm3', canteen: 'Bawarchi', name: 'Butter Chicken Bowl', price: 140, category: 'Meals', available: true, veg: false },
+        { id: 'm4', canteen: 'Bawarchi', name: 'Masala Chaas', price: 30, category: 'Beverages', available: true, veg: true },
+        { id: 'm5', canteen: 'Central Cafeteria', name: 'Double Cheese Grill Sandwich', price: 75, category: 'Snacks', available: true, veg: true },
+        { id: 'm6', canteen: 'Central Cafeteria', name: 'Cold Coffee with Ice Cream', price: 65, category: 'Beverages', available: true, veg: true },
+        { id: 'm7', canteen: 'Central Cafeteria', name: 'Peri Peri Fries', price: 60, category: 'Snacks', available: true, veg: true },
+        { id: 'm8', canteen: 'Central Cafeteria', name: 'Chole Bhature Combo', price: 90, category: 'Meals', available: true, veg: true },
+        { id: 'm9', canteen: 'Fruit E Junction', name: 'Fresh Mango Smoothie', price: 70, category: 'Shakes', available: true, veg: true },
+        { id: 'm10', canteen: 'Fruit E Junction', name: 'Watermelon Mint Cooler', price: 45, category: 'Fresh Juices', available: true, veg: true },
+        { id: 'm11', canteen: 'Fruit E Junction', name: 'Exotic Fruit Chaat Bowl', price: 65, category: 'Healthy Bowls', available: true, veg: true },
+        { id: 'm12', canteen: 'Fruit E Junction', name: 'Banana Protein Shake', price: 80, category: 'Shakes', available: true, veg: true }
+      ],
+      combos: [
+        { id: 'cb1', canteen: 'Bawarchi', title: 'Biryani + Chaas Power Combo', items: 'Hyderabadi Veg Biryani + Masala Chaas', price: 125, active: true },
+        { id: 'cb2', canteen: 'Central Cafeteria', title: 'Exam Night Study Pack', items: 'Double Cheese Grill Sandwich + Cold Coffee', price: 125, active: true },
+        { id: 'cb3', canteen: 'Fruit E Junction', title: 'Post-Gym Fresh Duo', items: 'Banana Protein Shake + Exotic Fruit Bowl', price: 130, active: true }
+      ],
+      specials: [
+        {
+          id: 'sp1',
+          canteen: 'Central Cafeteria',
+          badge: 'TODAY SPECIAL',
+          title: 'Loaded Cheese Maggi + Cold Coffee',
+          description: 'Freshly tossed masala cheese maggi served with chilled cafe frappe.',
+          price: 99,
+          active: true
+        }
+      ],
+      users: [
+        {
+          id: 'AA9876',
+          name: 'Aarav Sharma',
+          mobile: '9876543210',
+          course: 'B.Tech CSE (3rd Year)',
+          extra: {},
+          createdAt: '2026-11-20 10:15 AM'
+        }
+      ],
+      orders: [],
+      alerts: []
+    };
+
+    function formatRate(val) {
+      const num = Number(val);
+      if (isNaN(num) || !isFinite(num)) return '₹0.00';
+      return '₹' + num.toFixed(2);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function generateStudentId(name, mobile) {
+      const cleanName = String(name || 'US').replace(/[^a-zA-Z]/g, '').toUpperCase();
+      const prefix = (cleanName.slice(0, 2) || 'US').padEnd(2, 'X');
+      const digits = String(mobile || '0000').replace(/[^0-9]/g, '');
+      const last4 = (digits.slice(-4) || '0000').padStart(4, '0');
+      return `${prefix}${last4}`;
+    }
+
+    function normalizeState(raw) {
+      const base = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      if (!raw || typeof raw !== 'object' || Object.keys(raw).length === 0) return base;
+      const canteens = Array.isArray(raw.canteens) && raw.canteens.length ? raw.canteens : base.canteens;
+      const passwords = Object.assign({}, base.canteenPasswords, raw.canteenPasswords || {});
+      const langs = Object.assign({}, base.canteenLanguages, raw.canteenLanguages || {});
+      const upiIds = Object.assign({}, base.canteenUpiIds, raw.canteenUpiIds || {});
+      canteens.forEach((c, idx) => {
+        if (!passwords[c]) passwords[c] = String(1111 + idx * 1111);
+        if (!langs[c]) langs[c] = 'en';
+        if (typeof upiIds[c] !== 'string') upiIds[c] = '';
+      });
+      return {
+        websiteClosed: Boolean(raw.websiteClosed ?? raw.isSiteClosed ?? false),
+        shutdownMessage: String(raw.shutdownMessage || base.shutdownMessage),
+        masterQrImage: String(raw.masterQrImage || raw.customQrImage || ''),
+        masterUpiId: String(raw.masterUpiId || base.masterUpiId),
+        canteenUpiIds: upiIds,
+        canteens,
+        canteenPasswords: passwords,
+        canteenLanguages: langs,
+        masterPin: raw.masterPin || base.masterPin,
+        contacts: Array.isArray(raw.contacts) ? raw.contacts : base.contacts,
+        userFormFields: Array.isArray(raw.userFormFields) && raw.userFormFields.length ? raw.userFormFields : base.userFormFields,
+        broadcastAds: Array.isArray(raw.broadcastAds) ? raw.broadcastAds : base.broadcastAds,
+        menu: Array.isArray(raw.menu) && raw.menu.length ? raw.menu : base.menu,
+        combos: Array.isArray(raw.combos) ? raw.combos : base.combos,
+        specials: Array.isArray(raw.specials) ? raw.specials : base.specials,
+        users: Array.isArray(raw.users) && raw.users.length ? raw.users : base.users,
+        orders: Array.isArray(raw.orders) ? raw.orders : [],
+        alerts: Array.isArray(raw.alerts) ? raw.alerts : []
+      };
+    }
+
+    function loadState() {
+      try {
+        const cached = localStorage.getItem(STORAGE_KEY);
+        if (cached) return normalizeState(JSON.parse(cached));
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(DEFAULT_STATE));
+    }
+
+    function setCloudIndicator(statusText, isLive) {
+      const el = document.getElementById('sb-status-badge');
+      if (!el) return;
+      el.textContent = statusText;
+      el.className = isLive
+        ? 'text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200'
+        : 'text-[11px] font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200';
+    }
+
+    async function saveState(nextState) {
+      const clean = normalizeState(nextState);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
+      if (!sbClient) return;
+      try {
+        const { error } = await sbClient
+          .from('kb_store')
+          .upsert({ id: ROW_ID, data: clean, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+        if (error) {
+          setCloudIndicator('Local Cache (Run SQL Table)', false);
+        } else {
+          setCloudIndicator('Supabase Cloud Live', true);
+        }
+      } catch (e) {
+        setCloudIndicator('Offline Cache', false);
+      }
+    }
+
+    async function syncFromCloud(onUpdate) {
+      if (!sbClient) return;
+      try {
+        const { data, error } = await sbClient
+          .from('kb_store')
+          .select('data')
+          .eq('id', ROW_ID)
+          .maybeSingle();
+
+        if (error) {
+          setCloudIndicator('Local Cache (Run SQL Table)', false);
+          return;
+        }
+
+        if (!data) {
+          const current = loadState();
+          await sbClient.from('kb_store').upsert({ id: ROW_ID, data: current, updated_at: new Date().toISOString() });
+          setCloudIndicator('Supabase Cloud Live', true);
+          return;
+        }
+
+        const cloudState = normalizeState(data.data);
+        const prevRaw = localStorage.getItem(STORAGE_KEY) || '';
+        const nextRaw = JSON.stringify(cloudState);
+        setCloudIndicator('Supabase Cloud Live', true);
+
+        if (prevRaw !== nextRaw) {
+          localStorage.setItem(STORAGE_KEY, nextRaw);
+          if (typeof onUpdate === 'function') onUpdate(cloudState);
+        }
+      } catch (e) {
+        setCloudIndicator('Sync Reconnecting...', false);
+      }
+    }
+
+    function subscribeCloudRealtime(onUpdate) {
+      syncFromCloud(onUpdate);
+      setInterval(() => syncFromCloud(onUpdate), 2500);
+      if (!sbClient || typeof sbClient.channel !== 'function') return;
+      try {
+        sbClient
+          .channel('kb-store-realtime')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'kb_store', filter: `id=eq.${ROW_ID}` }, (payload) => {
+            if (payload && payload.new && payload.new.data) {
+              const cloudState = normalizeState(payload.new.data);
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(cloudState));
+              setCloudIndicator('Supabase Cloud Live', true);
+              if (typeof onUpdate === 'function') onUpdate(cloudState);
+            }
+          })
+          .subscribe();
+      } catch (e) {}
+    }
+
+    let ui = {
+      studentId: sessionStorage.getItem(USER_SESSION_KEY) || null,
+      selectedCanteen: 'Bawarchi',
+      cart: [],
+      pickupSlot: 'ASAP',
+      pendingOrderDraft: null
+    };
+
+    function showToast(msg, type = 'success') {
+      const box = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-bold text-white ${type === 'error' ? 'bg-rose-600' : 'bg-emerald-600'}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 3800);
+    }
+
+    function refreshIcons() {
+      try { if (window.lucide) window.lucide.createIcons(); } catch (e) {}
+    }
+
+    function getCanteenPaymentUpi(state, canteenName) {
+      const specific = (state.canteenUpiIds && state.canteenUpiIds[canteenName]) ? String(state.canteenUpiIds[canteenName]).trim() : '';
+      if (specific) return { upiId: specific, isSpecific: true };
+      const fallback = String(state.masterUpiId || '').trim();
+      return { upiId: fallback, isSpecific: false };
+    }
+
+    function buildUpiPaymentUri(upiId, canteenName, amount) {
+      const params = new URLSearchParams({
+        pa: String(upiId || '').trim(),
+        pn: `Kampus Byte - ${canteenName || 'Canteen'}`,
+        am: Number(amount || 0).toFixed(2),
+        cu: 'INR'
+      });
+      return `upi://pay?${params.toString()}`;
+    }
+
+    function openPaymentModal(state, draft) {
+      ui.pendingOrderDraft = draft;
+      const modal = document.getElementById('user-modal');
+      const title = document.getElementById('user-modal-title');
+      const subtitle = document.getElementById('user-modal-subtitle');
+      const body = document.getElementById('user-modal-body');
+
+      const { upiId, isSpecific } = getCanteenPaymentUpi(state, draft.canteen);
+      const upiUri = upiId ? buildUpiPaymentUri(upiId, draft.canteen, draft.total) : '';
+
+      title.textContent = `${draft.canteen} — UPI Payment`;
+      subtitle.textContent = `Pay ${formatRate(draft.total)} directly to ${draft.canteen}`;
+
+      body.innerHTML = `
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+          <div class="flex justify-between font-bold text-slate-900">
+            <span>Canteen: ${escapeHtml(draft.canteen)}</span>
+            <span class="text-orange-600 text-sm">${formatRate(draft.total)}</span>
+          </div>
+          <p class="text-slate-600">${draft.items.map(i => `${escapeHtml(i.name)} ×${i.qty}`).join(', ')}</p>
+          <p class="text-[11px] text-slate-500">
+            Payee UPI: <strong>${escapeHtml(upiId || 'Not configured')}</strong>
+            ${isSpecific ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">Canteen QR</span>' : '<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">Default QR</span>'}
+          </p>
+        </div>
+
+        <div class="flex flex-col items-center gap-2 p-4 rounded-2xl bg-white border border-slate-200">
+          ${state.masterQrImage && !isSpecific
+            ? `<img src="${escapeHtml(state.masterQrImage)}" alt="Payment QR" class="w-40 h-40 object-contain rounded-xl" />`
+            : `<div id="checkout-upi-qr-box" class="w-40 h-40 flex items-center justify-center"></div>`
+          }
+          <p class="text-[11px] text-slate-500 text-center">Scan with any UPI app (GPay, PhonePe, Paytm, BHIM) to pay <strong>${formatRate(draft.total)}</strong>.</p>
+        </div>
+
+        <form id="confirm-paid-token-form" class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">UPI Transaction Ref / UTR (optional)</label>
+            <input type="text" id="upi-utr-input" placeholder="e.g. 633219847510"
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
+          </div>
+          <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">
+            I Have Paid ${formatRate(draft.total)} • Generate Token
+          </button>
+        </form>
+      `;
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const qrBox = document.getElementById('checkout-upi-qr-box');
+      if (qrBox && upiUri) {
+        if (typeof window.QRCode === 'function') {
+          new window.QRCode(qrBox, {
+            text: upiUri,
+            width: 144,
+            height: 144,
+            colorDark: '#0f172a',
+            colorLight: '#ffffff',
+            correctLevel: window.QRCode.CorrectLevel.M
+          });
+        } else {
+          qrBox.innerHTML = `<img src="https://api.qrserver.com/v1/create-qr-code/?size=144x144&data=${encodeURIComponent(upiUri)}" alt="UPI QR" class="w-36 h-36 rounded-xl" />`;
+        }
+      }
+      refreshIcons();
+    }
+
+    function renderStudentProfileForm(state) {
+      const fields = (state.userFormFields || []).filter(f => f.enabled);
+      return `
+        <div class="max-w-lg mx-auto px-4 py-10">
+          <div class="bg-white rounded-3xl shadow-lg border border-slate-200 overflow-hidden">
+            <div class="p-6 bg-slate-900 text-white flex items-center gap-3.5">
+              ${getLogoSVG(48)}
+              <div>
+                <h1 class="font-extrabold text-lg">Kampus Byte Student Pass</h1>
+                <p class="text-xs text-orange-300">Enter your details to get your Campus ID &amp; order in ₹</p>
+              </div>
+            </div>
+            <form id="student-register-form" class="p-6 space-y-4">
+              ${fields.map(f => {
+                const isCore = ['name', 'mobile', 'course'].includes(f.key);
+                const inputType = f.key === 'mobile' ? 'tel' : 'text';
+                return `
+                  <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">
+                      ${escapeHtml(f.label)} ${f.required ? '<span class="text-rose-600">*</span>' : ''}
+                    </label>
+                    <input type="${inputType}" data-student-field="${escapeHtml(f.key)}" data-core="${isCore ? '1' : '0'}"
+                      ${f.required ? 'required' : ''} placeholder="${escapeHtml(f.placeholder || f.label)}"
+                      class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:border-orange-500 outline-none" />
+                  </div>
+                `;
+              }).join('')}
+              <button type="submit" class="w-full py-3 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-sm">
+                Continue to Canteens
+              </button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      const root = document.getElementById('user-root');
+      const state = loadState();
+      const dateEl = document.getElementById('user-date-display');
+      if (dateEl) {
+        dateEl.textContent = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      }
+
+      if (state.websiteClosed) {
+        root.innerHTML = `
+          <div class="min-h-[80vh] flex items-center justify-center p-4">
+            <div class="max-w-md w-full bg-white rounded-3xl p-8 shadow-lg border border-rose-200 text-center space-y-4">
+              <div class="flex justify-center">${getLogoSVG(56)}</div>
+              <h1 class="text-xl font-extrabold text-slate-900">Kampus Byte Temporarily Closed</h1>
+              <p class="text-xs text-slate-600">${escapeHtml(state.shutdownMessage)}</p>
+            </div>
+          </div>
+        `;
+        refreshIcons();
+        return;
+      }
+
+      const student = (state.users || []).find(u => u.id === ui.studentId);
+      if (!student) {
+        root.innerHTML = renderStudentProfileForm(state);
+        refreshIcons();
+        return;
+      }
+
+      if (!state.canteens.includes(ui.selectedCanteen)) {
+        ui.selectedCanteen = state.canteens[0] || 'Bawarchi';
+      }
+
+      const canteenMenu = (state.menu || []).filter(m => m.canteen === ui.selectedCanteen && m.available !== false);
+      const canteenCombos = (state.combos || []).filter(c => c.canteen === ui.selectedCanteen && c.active !== false);
+      const canteenSpecials = (state.specials || []).filter(s => s.canteen === ui.selectedCanteen && s.active !== false);
+      const myOrders = (state.orders || []).filter(o => o.userId === student.id).slice().reverse();
+      const activeAds = (state.broadcastAds || []).filter(a => a.active !== false);
+      const cartTotal = ui.cart.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 1), 0);
+      const currentCanteenUpi = getCanteenPaymentUpi(state, ui.selectedCanteen);
+
+      root.innerHTML = `
+        <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+          <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              ${getLogoSVG(42)}
+              <div>
+                <div class="flex items-center gap-2">
+                  <h1 class="font-extrabold text-base text-slate-900">Kampus Byte</h1>
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-800">${escapeHtml(student.id)}</span>
+                </div>
+                <p class="text-[11px] text-slate-500">Hi, <strong>${escapeHtml(student.name)}</strong> • All rates in ₹</p>
+              </div>
+            </div>
+            <button type="button" data-action="switch-student" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">
+              Change Student
+            </button>
+          </div>
+        </header>
+
+        <div class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+          ${activeAds.length ? `
+            <div class="bg-gradient-to-r from-orange-600 to-amber-500 text-white rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <p class="text-xs font-extrabold uppercase tracking-wider text-amber-100">${escapeHtml(activeAds[0].title)}</p>
+                <p class="text-sm font-semibold">${escapeHtml(activeAds[0].caption)}</p>
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- Canteen Selector -->
+          <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200">
+            <div class="flex flex-wrap gap-2">
+              ${state.canteens.map(c => `
+                <button type="button" data-action="select-canteen" data-canteen="${escapeHtml(c)}"
+                  class="px-4 py-2 rounded-xl text-xs font-bold transition ${ui.selectedCanteen === c
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                  ${escapeHtml(c)}
+                </button>
+              `).join('')}
+            </div>
+            <div class="text-[11px] text-slate-500">
+              Canteen UPI: <strong class="text-slate-800">${escapeHtml(currentCanteenUpi.upiId || 'Default')}</strong>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Menu, Combos & Specials -->
+            <div class="lg:col-span-2 space-y-6">
+              ${canteenSpecials.length ? `
+                <div class="space-y-3">
+                  <h2 class="text-xs font-extrabold uppercase tracking-wider text-amber-700">Today's Special (${escapeHtml(ui.selectedCanteen)})</h2>
+                  <div class="grid sm:grid-cols-2 gap-3">
+                    ${canteenSpecials.map(sp => `
+                      <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 flex flex-col justify-between gap-3">
+                        <div>
+                          <span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-amber-600 text-white">${escapeHtml(sp.badge || 'SPECIAL')}</span>
+                          <h3 class="font-extrabold text-sm text-slate-900 mt-1.5">${escapeHtml(sp.title)}</h3>
+                          <p class="text-xs text-slate-600 mt-0.5">${escapeHtml(sp.description || '')}</p>
+                        </div>
+                        <div class="flex items-center justify-between pt-2 border-t border-amber-200/70">
+                          <span class="font-extrabold text-sm text-slate-900">${formatRate(sp.price)}</span>
+                          <button type="button" data-action="add-to-cart" data-id="${escapeHtml(sp.id)}" data-name="${escapeHtml(sp.title)}" data-price="${Number(sp.price)}" data-canteen="${escapeHtml(ui.selectedCanteen)}"
+                            class="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold">
+                            + Add
+                          </button>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+
+              ${canteenCombos.length ? `
+                <div class="space-y-3">
+                  <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Value Combos</h2>
+                  <div class="grid sm:grid-cols-2 gap-3">
+                    ${canteenCombos.map(cb => `
+                      <div class="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col justify-between gap-3">
+                        <div>
+                          <h3 class="font-bold text-sm text-slate-900">${escapeHtml(cb.title)}</h3>
+                          <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(cb.items)}</p>
+                        </div>
+                        <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                          <span class="font-extrabold text-sm text-orange-600">${formatRate(cb.price)}</span>
+                          <button type="button" data-action="add-to-cart" data-id="${escapeHtml(cb.id)}" data-name="${escapeHtml(cb.title)}" data-price="${Number(cb.price)}" data-canteen="${escapeHtml(ui.selectedCanteen)}"
+                            class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
+                            + Add
+                          </button>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+
+              <div class="space-y-3">
+                <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Menu (${escapeHtml(ui.selectedCanteen)})</h2>
+                <div class="grid sm:grid-cols-2 gap-3">
+                  ${canteenMenu.map(m => `
+                    <div class="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3">
+                      <div>
+                        <p class="font-bold text-sm text-slate-900">${escapeHtml(m.name)}</p>
+                        <p class="text-[11px] text-slate-500">${escapeHtml(m.category || 'Item')}</p>
+                        <p class="font-extrabold text-sm text-orange-600 mt-1">${formatRate(m.price)}</p>
+                      </div>
+                      <button type="button" data-action="add-to-cart" data-id="${escapeHtml(m.id)}" data-name="${escapeHtml(m.name)}" data-price="${Number(m.price)}" data-canteen="${escapeHtml(ui.selectedCanteen)}"
+                        class="px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold shrink-0">
+                        + Add
+                      </button>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <!-- Cart & My Tokens -->
+            <div class="space-y-6">
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                <h2 class="font-extrabold text-sm text-slate-900">Your Order Cart (${ui.cart.reduce((s, i) => s + i.qty, 0)})</h2>
+                ${ui.cart.length ? `
+                  <div class="divide-y divide-slate-100 text-xs">
+                    ${ui.cart.map((item, idx) => `
+                      <div class="py-2 flex items-center justify-between gap-2">
+                        <div>
+                          <p class="font-bold text-slate-900">${escapeHtml(item.name)}</p>
+                          <p class="text-[11px] text-slate-500">${escapeHtml(item.canteen)} • ${formatRate(item.price)} × ${item.qty}</p>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                          <button type="button" data-action="dec-cart" data-idx="${idx}" class="w-6 h-6 rounded bg-slate-100 font-bold">-</button>
+                          <span class="font-bold px-1">${item.qty}</span>
+                          <button type="button" data-action="inc-cart" data-idx="${idx}" class="w-6 h-6 rounded bg-slate-100 font-bold">+</button>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                  <div class="pt-3 border-t border-slate-200 flex items-center justify-between text-sm font-extrabold">
+                    <span>Total Payable</span>
+                    <span class="text-orange-600">${formatRate(cartTotal)}</span>
+                  </div>
+                  <button type="button" data-action="open-checkout" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">
+                    Pay ${formatRate(cartTotal)} via Canteen QR
+                  </button>
+                ` : `<p class="text-xs text-slate-500">Your cart is empty. Add items to order.</p>`}
+              </div>
+
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+                <h2 class="font-extrabold text-sm text-slate-900">My Tokens (${myOrders.length})</h2>
+                ${myOrders.length ? myOrders.map(o => `
+                  <div class="p-3 rounded-xl border border-slate-200 text-xs space-y-1">
+                    <div class="flex items-center justify-between font-bold">
+                      <span class="text-slate-900">${escapeHtml(o.token)}</span>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] ${o.status === 'Ready'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : (o.status === 'Completed' ? 'bg-slate-200 text-slate-700' : 'bg-amber-100 text-amber-800')}">
+                        ${escapeHtml(o.status)}
+                      </span>
+                    </div>
+                    <p class="text-slate-600">${escapeHtml(o.canteen)} • <strong>${formatRate(o.total)}</strong></p>
+                    <p class="text-[11px] text-slate-400">${(o.items || []).map(i => `${escapeHtml(i.name)} ×${i.qty}`).join(', ')}</p>
+                  </div>
+                `).join('') : `<p class="text-xs text-slate-500">No orders placed yet.</p>`}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      refreshIcons();
+    }
+
+    document.addEventListener('click', (e) => {
+      const target = e.target.closest('[data-action]');
+      if (!target) return;
+      const action = target.dataset.action;
+
+      if (action === 'select-canteen') {
+        ui.selectedCanteen = target.dataset.canteen;
+        render();
+      } else if (action === 'switch-student') {
+        ui.studentId = null;
+        ui.cart = [];
+        sessionStorage.removeItem(USER_SESSION_KEY);
+        render();
+      } else if (action === 'add-to-cart') {
+        const itemCanteen = target.dataset.canteen;
+        if (ui.cart.length && ui.cart[0].canteen !== itemCanteen) {
+          showToast(`Cart reset to ${itemCanteen}. Order from one canteen per token.`, 'info');
+          ui.cart = [];
+        }
+        const id = target.dataset.id;
+        const existing = ui.cart.find(i => i.id === id && i.canteen === itemCanteen);
+        if (existing) {
+          existing.qty += 1;
+        } else {
+          ui.cart.push({
+            id,
+            canteen: itemCanteen,
+            name: target.dataset.name,
+            price: Number(target.dataset.price || 0),
+            qty: 1
+          });
+        }
+        render();
+        showToast(`${target.dataset.name} added to cart.`);
+      } else if (action === 'inc-cart') {
+        const idx = Number(target.dataset.idx);
+        if (ui.cart[idx]) { ui.cart[idx].qty += 1; render(); }
+      } else if (action === 'dec-cart') {
+        const idx = Number(target.dataset.idx);
+        if (ui.cart[idx]) {
+          if (ui.cart[idx].qty > 1) ui.cart[idx].qty -= 1;
+          else ui.cart.splice(idx, 1);
+          render();
+        }
+      } else if (action === 'open-checkout') {
+        if (!ui.cart.length) return;
+        const state = loadState();
+        const student = (state.users || []).find(u => u.id === ui.studentId);
+        if (!student) return;
+        const canteen = ui.cart[0].canteen;
+        const total = ui.cart.reduce((s, i) => s + Number(i.price || 0) * Number(i.qty || 1), 0);
+        openPaymentModal(state, {
+          canteen,
+          items: JSON.parse(JSON.stringify(ui.cart)),
+          total,
+          student
+        });
+      } else if (action === 'close-user-modal') {
+        ui.pendingOrderDraft = null;
+        const modal = document.getElementById('user-modal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    });
+
+    document.addEventListener('submit', async (e) => {
+      if (e.target && e.target.id === 'student-register-form') {
+        e.preventDefault();
+        const state = loadState();
+        const extra = {};
+        let name = '';
+        let mobile = '';
+        let course = '';
+
+        e.target.querySelectorAll('[data-student-field]').forEach(inp => {
+          const k = inp.dataset.studentField;
+          const val = String(inp.value || '').trim();
+          if (k === 'name') name = val;
+          else if (k === 'mobile') mobile = val;
+          else if (k === 'course') course = val;
+          else extra[k] = val;
+        });
+
+        const id = generateStudentId(name || 'Student', mobile || '0000');
+        const existingIdx = (state.users || []).findIndex(u => u.id === id);
+        const profile = {
+          id,
+          name: name || 'Campus Student',
+          mobile,
+          course,
+          extra,
+          createdAt: new Date().toLocaleString('en-IN')
+        };
+        if (existingIdx >= 0) state.users[existingIdx] = Object.assign({}, state.users[existingIdx], profile);
+        else state.users.push(profile);
+
+        await saveState(state);
+        ui.studentId = id;
+        sessionStorage.setItem(USER_SESSION_KEY, id);
+        render();
+        showToast(`Welcome ${profile.name}! Campus ID: ${id}`);
+      } else if (e.target && e.target.id === 'confirm-paid-token-form') {
+        e.preventDefault();
+        const draft = ui.pendingOrderDraft;
+        if (!draft) return;
+        const state = loadState();
+        const utr = String(document.getElementById('upi-utr-input')?.value || '').trim();
+        const tokenNum = 'KB-' + String(Math.floor(100 + Math.random() * 900));
+        const now = new Date();
+        const { upiId } = getCanteenPaymentUpi(state, draft.canteen);
+
+        const newOrder = {
+          id: 'ord-' + Date.now(),
+          token: tokenNum,
+          canteen: draft.canteen,
+          userId: draft.student.id,
+          userName: draft.student.name,
+          userMobile: draft.student.mobile,
+          items: draft.items,
+          total: Number(draft.total),
+          pickupSlot: ui.pickupSlot || 'ASAP',
+          paymentMethod: upiId ? `UPI (${upiId}${utr ? ' • UTR ' + utr : ''})` : 'UPI',
+          status: 'Preparing',
+          orderDate: now.toISOString().slice(0, 10),
+          createdAt: now.toLocaleString('en-IN')
+        };
+
+        state.orders = Array.isArray(state.orders) ? state.orders : [];
+        state.orders.push(newOrder);
+        await saveState(state);
+
+        ui.cart = [];
+        ui.pendingOrderDraft = null;
+        const modal = document.getElementById('user-modal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        render();
+        showToast(`Order placed! Token ${tokenNum} generated for ${draft.canteen}.`);
+      }
+    });
+
+    render();
+    subscribeCloudRealtime(() => {
+      render();
+    });
+  </script>
+</body>
+</html> 

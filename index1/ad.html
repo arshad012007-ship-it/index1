@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kampus Byte — Student Food Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes pulseBorder {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45); }
+      50% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+    }
+    .ready-pulse { animation: pulseBorder 2s infinite; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- Main Content -->
+  <main id="app-root" class="flex-1"></main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 py-4 px-6 mt-auto">
+    <div class="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <div class="flex items-center gap-2">
+        <span class="font-bold text-slate-800">Kampus Byte</span>
+        <span>•</span>
+        <span>Smart bytes for a smarter campus.</span>
+      </div>
+      <span class="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+        Student QR Ordering Portal
+      </span>
+    </div>
+  </footer>
+
+  <!-- Slide-out 3-Dot Drawer -->
+  <div id="student-drawer-overlay" data-action="close-drawer" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden"></div>
+  <aside id="student-drawer" class="fixed top-0 right-0 h-full w-full max-w-md bg-white shadow-2xl z-50 transform translate-x-full transition-transform duration-300 flex flex-col">
+    <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-900 text-white">
+      <div class="flex items-center gap-2.5">
+        <div id="drawer-logo"></div>
+        <div>
+          <h3 class="font-bold text-sm leading-tight">Kampus Byte</h3>
+          <p class="text-[11px] text-orange-300">Student Pass &amp; Live Token</p>
+        </div>
+      </div>
+      <button type="button" data-action="close-drawer" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+
+    <!-- Drawer Tabs -->
+    <div class="grid grid-cols-3 border-b border-slate-200 bg-slate-50 text-xs font-bold">
+      <button type="button" data-action="switch-drawer-tab" data-tab="token" id="dtab-token" class="py-3 border-b-2 border-orange-500 text-orange-600 bg-white">Live Token</button>
+      <button type="button" data-action="switch-drawer-tab" data-tab="myself" id="dtab-myself" class="py-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800">My Self</button>
+      <button type="button" data-action="switch-drawer-tab" data-tab="history" id="dtab-history" class="py-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800">History</button>
+    </div>
+
+    <div id="drawer-body" class="flex-1 overflow-y-auto p-4 space-y-4"></div>
+
+    <div class="p-4 border-t border-slate-200 bg-slate-50">
+      <button type="button" data-action="student-logout" class="w-full py-2.5 px-4 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs flex items-center justify-center gap-2">
+        <i data-lucide="log-out" class="w-4 h-4"></i> Switch Student ID / Logout
+      </button>
+    </div>
+  </aside>
+
+  <!-- QR Checkout Modal -->
+  <div id="checkout-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="p-4 bg-slate-900 text-white flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base">QR Payment &amp; Token Generation</h3>
+          <p class="text-xs text-slate-300">Auto-filled from your verified Kampus ID</p>
+        </div>
+        <button type="button" data-action="close-checkout" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-300">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="checkout-body" class="p-5 overflow-y-auto space-y-4"></div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'kampus_byte_shared_v1';
+    const SESSION_KEY = 'kb_student_session_v1';
+
+    function getLogoSVG(size = 44) {
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0">
+          <circle cx="60" cy="60" r="56" fill="#FFFFFF" stroke="#EA580C" stroke-width="5"/>
+          <circle cx="60" cy="60" r="49" fill="none" stroke="#1E3A8A" stroke-width="3"/>
+          <rect x="34" y="34" width="52" height="30" rx="3" fill="#DC2626"/>
+          <rect x="44" y="27" width="32" height="37" rx="3" fill="#B91C1C"/>
+          <rect x="49" y="32" width="6" height="6" rx="1" fill="#DBEAFE"/>
+          <rect x="57" y="32" width="6" height="6" rx="1" fill="#DBEAFE"/>
+          <rect x="65" y="32" width="6" height="6" rx="1" fill="#DBEAFE"/>
+          <rect x="49" y="42" width="6" height="6" rx="1" fill="#DBEAFE"/>
+          <rect x="57" y="42" width="6" height="6" rx="1" fill="#DBEAFE"/>
+          <rect x="65" y="42" width="6" height="6" rx="1" fill="#DBEAFE"/>
+          <rect x="38" y="40" width="5" height="5" rx="1" fill="#FEF3C7"/>
+          <rect x="77" y="40" width="5" height="5" rx="1" fill="#FEF3C7"/>
+          <path d="M22 86C42 74 78 74 98 86" stroke="#EA580C" stroke-width="5" stroke-linecap="round"/>
+          <path d="M26 92C45 82 75 82 94 92" stroke="#1E3A8A" stroke-width="4" stroke-linecap="round"/>
+          <path d="M26 48H35V64L49 48H60L44 65L61 84H49L35 68V84H26V48Z" fill="#1E3A8A" stroke="#F97316" stroke-width="2"/>
+          <text x="58" y="74" fill="#1E3A8A" font-family="Arial, sans-serif" font-weight="900" font-size="14">ampus</text>
+          <text x="64" y="87" fill="#EA580C" font-family="Arial, sans-serif" font-weight="900" font-size="14">Byte</text>
+          <path d="M95 44V56M93 44V50M97 44V50" stroke="#1E3A8A" stroke-width="2" stroke-linecap="round"/>
+          <ellipse cx="102" cy="48" rx="2.5" ry="4" fill="#EA580C"/>
+          <path d="M102 52V56" stroke="#EA580C" stroke-width="2" stroke-linecap="round"/>
+          <path d="M24 96C24 91 30 89 34 92C31 96 27 98 24 96Z" fill="#16A34A"/>
+        </svg>
+      `;
+    }
+
+    const DEFAULT_STATE = {
+      canteens: ['Bawarchi', 'Central Cafeteria', 'Fruit E Junction'],
+      menu: [
+        { id: 'm1', canteen: 'Bawarchi', name: 'Paneer Tikka Roll', price: 85, category: 'Rolls & Wraps', available: true, veg: true },
+        { id: 'm2', canteen: 'Bawarchi', name: 'Hyderabadi Veg Biryani', price: 110, category: 'Meals', available: true, veg: true },
+        { id: 'm3', canteen: 'Bawarchi', name: 'Butter Chicken Bowl', price: 140, category: 'Meals', available: true, veg: false },
+        { id: 'm4', canteen: 'Bawarchi', name: 'Masala Chaas', price: 30, category: 'Beverages', available: true, veg: true },
+        { id: 'm5', canteen: 'Central Cafeteria', name: 'Double Cheese Grill Sandwich', price: 75, category: 'Snacks', available: true, veg: true },
+        { id: 'm6', canteen: 'Central Cafeteria', name: 'Cold Coffee with Ice Cream', price: 65, category: 'Beverages', available: true, veg: true },
+        { id: 'm7', canteen: 'Central Cafeteria', name: 'Peri Peri Fries', price: 60, category: 'Snacks', available: true, veg: true },
+        { id: 'm8', canteen: 'Central Cafeteria', name: 'Chole Bhature Combo', price: 90, category: 'Meals', available: true, veg: true },
+        { id: 'm9', canteen: 'Fruit E Junction', name: 'Fresh Mango Smoothie', price: 70, category: 'Shakes', available: true, veg: true },
+        { id: 'm10', canteen: 'Fruit E Junction', name: 'Watermelon Mint Cooler', price: 45, category: 'Fresh Juices', available: true, veg: true },
+        { id: 'm11', canteen: 'Fruit E Junction', name: 'Exotic Fruit Chaat Bowl', price: 65, category: 'Healthy Bowls', available: true, veg: true },
+        { id: 'm12', canteen: 'Fruit E Junction', name: 'Banana Protein Shake', price: 80, category: 'Shakes', available: true, veg: true }
+      ],
+      combos: [
+        { id: 'cb1', canteen: 'Bawarchi', title: 'Biryani + Chaas Power Combo', items: 'Hyderabadi Veg Biryani + Masala Chaas', price: 125, active: true },
+        { id: 'cb2', canteen: 'Central Cafeteria', title: 'Exam Night Study Pack', items: 'Double Cheese Grill Sandwich + Cold Coffee', price: 125, active: true },
+        { id: 'cb3', canteen: 'Fruit E Junction', title: 'Post-Gym Fresh Duo', items: 'Banana Protein Shake + Exotic Fruit Bowl', price: 130, active: true }
+      ],
+      specials: [
+        {
+          id: 'sp1',
+          canteen: 'Central Cafeteria',
+          badge: 'TODAY SPECIAL',
+          title: 'Loaded Cheese Maggi + Cold Coffee',
+          description: 'Freshly tossed masala cheese maggi served with chilled café frappe.',
+          price: 99,
+          active: true
+        }
+      ],
+      users: [
+        {
+          id: 'KB-2026-4812',
+          name: 'Aarav Sharma',
+          enrollment: '2026CS1042',
+          mobile: '9876543210',
+          course: 'B.Tech CSE (3rd Year)',
+          createdAt: '2026-11-20 10:15 AM'
+        }
+      ],
+      orders: [],
+      alerts: []
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_STATE));
+          return JSON.parse(JSON.stringify(DEFAULT_STATE));
+        }
+        const parsed = JSON.parse(raw);
+        return {
+          ...DEFAULT_STATE,
+          ...parsed,
+          canteens: parsed.canteens || DEFAULT_STATE.canteens,
+          menu: parsed.menu || DEFAULT_STATE.menu,
+          combos: parsed.combos || DEFAULT_STATE.combos,
+          specials: parsed.specials || DEFAULT_STATE.specials,
+          users: parsed.users || DEFAULT_STATE.users,
+          orders: parsed.orders || [],
+          alerts: parsed.alerts || []
+        };
+      } catch (e) {
+        return JSON.parse(JSON.stringify(DEFAULT_STATE));
+      }
+    }
+
+    function saveState(nextState) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+    }
+
+    let ui = {
+      currentUserId: localStorage.getItem(SESSION_KEY) || null,
+      authTab: 'login',
+      selectedCanteen: 'Bawarchi',
+      cart: [],
+      drawerTab: 'token',
+      pickupPreset: 'ASAP (10-15 mins)',
+      customPickupTime: '',
+      dismissedAlertId: null
+    };
+
+    function refreshIcons() {
+      try {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      } catch (e) {}
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const el = document.createElement('div');
+      const styles = {
+        success: 'bg-emerald-600 text-white border-emerald-700',
+        error: 'bg-rose-600 text-white border-rose-700',
+        info: 'bg-slate-900 text-white border-slate-700'
+      };
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold flex items-center justify-between gap-3 transition-all ${styles[type] || styles.info}`;
+      el.innerHTML = `<span>${message}</span><button type="button" class="opacity-80 hover:opacity-100 font-bold">✕</button>`;
+      el.querySelector('button').addEventListener('click', () => el.remove());
+      container.appendChild(el);
+      setTimeout(() => { if (el.parentNode) el.remove(); }, 4200);
+    }
+
+    function playChime() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.14);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.45);
+      } catch (e) {}
+    }
+
+    function getCurrentStudent(state) {
+      if (!ui.currentUserId) return null;
+      return state.users.find(u => u.id.toUpperCase() === ui.currentUserId.toUpperCase()) || null;
+    }
+
+    function render() {
+      const state = loadState();
+      const root = document.getElementById('app-root');
+      const student = getCurrentStudent(state);
+
+      if (!student) {
+        renderAuthGate(root);
+      } else {
+        renderStudentPortal(root, state, student);
+      }
+      refreshIcons();
+    }
+
+    function renderAuthGate(root) {
+      root.innerHTML = `
+        <div class="min-h-[85vh] flex items-center justify-center p-4 bg-gradient-to-br from-orange-50 via-white to-blue-50">
+          <div class="max-w-md w-full bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden">
+            <div class="p-6 bg-slate-900 text-white flex items-center gap-3.5">
+              ${getLogoSVG(54)}
+              <div>
+                <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-300 text-[10px] font-bold uppercase tracking-wider mb-1">
+                  Student QR Access Gate
+                </div>
+                <h1 class="text-xl font-extrabold tracking-tight">Kampus Byte</h1>
+                <p class="text-xs text-slate-300">Smart bytes for a smarter campus.</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 border-b border-slate-200 bg-slate-50 text-xs font-bold">
+              <button type="button" data-action="set-auth-tab" data-tab="login"
+                class="py-3.5 border-b-2 transition ${ui.authTab === 'login' ? 'border-orange-500 text-orange-600 bg-white' : 'border-transparent text-slate-500 hover:text-slate-800'}">
+                Existing ID Login
+              </button>
+              <button type="button" data-action="set-auth-tab" data-tab="register"
+                class="py-3.5 border-b-2 transition ${ui.authTab === 'register' ? 'border-orange-500 text-orange-600 bg-white' : 'border-transparent text-slate-500 hover:text-slate-800'}">
+                First-Time Form
+              </button>
+            </div>
+
+            <div class="p-6">
+              ${ui.authTab === 'login' ? `
+                <form id="student-login-form" class="space-y-4">
+                  <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Enter Your Permanent Kampus ID</label>
+                    <input type="text" id="login-id-input" required placeholder="e.g. KB-2026-4812"
+                      class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-orange-500 focus:ring-2 focus:ring-orange-200 outline-none font-bold uppercase tracking-wider text-sm" />
+                    <p class="mt-2 text-[11px] text-slate-500">
+                      Sample registered ID for testing:
+                      <button type="button" data-action="fill-sample-id" class="font-bold text-orange-600 underline hover:text-orange-700">KB-2026-4812</button>
+                    </p>
+                  </div>
+                  <button type="submit" class="w-full py-3 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-sm shadow-md shadow-orange-200 transition flex items-center justify-center gap-2">
+                    <i data-lucide="shield-check" class="w-4 h-4"></i> Verify ID &amp; Enter Canteen
+                  </button>
+                </form>
+              ` : `
+                <form id="student-register-form" class="space-y-3.5">
+                  <div class="p-3 rounded-xl bg-blue-50 border border-blue-100 text-[11px] text-blue-800 font-medium">
+                    Fill this form <strong>only once</strong>. Your permanent Kampus ID will be generated &amp; saved automatically.
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Full Name *</label>
+                    <input type="text" id="reg-name" required placeholder="Enter student full name"
+                      class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-orange-500 outline-none text-sm" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Enrollment Number *</label>
+                    <input type="text" id="reg-enrollment" required placeholder="e.g. 2026CS1088"
+                      class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-orange-500 outline-none text-sm uppercase" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">10-Digit Mobile Number (For Ready SMS) *</label>
+                    <input type="tel" id="reg-mobile" required pattern="[0-9]{10}" maxlength="10" placeholder="e.g. 9876543210"
+                      class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-orange-500 outline-none text-sm" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Course / Branch *</label>
+                    <input type="text" id="reg-course" required placeholder="e.g. B.Tech CSE / BBA / MBA"
+                      class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-orange-500 outline-none text-sm" />
+                  </div>
+                  <button type="submit" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow-md transition flex items-center justify-center gap-2">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-orange-400"></i> Generate Permanent ID &amp; Continue
+                  </button>
+                </form>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderStudentPortal(root, state, student) {
+      const studentOrders = state.orders.filter(o => o.userId === student.id);
+      const activeOrders = studentOrders.filter(o => o.status !== 'Completed');
+      const readyOrder = activeOrders.find(o => o.status === 'Ready');
+      const activeSpecials = state.specials.filter(s => s.active);
+      const canteenItems = state.menu.filter(m => m.canteen === ui.selectedCanteen);
+      const canteenCombos = state.combos.filter(c => c.canteen === ui.selectedCanteen && c.active);
+      const cartTotal = ui.cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+      const cartCount = ui.cart.reduce((sum, item) => sum + item.qty, 0);
+
+      root.innerHTML = `
+        <!-- Top Header -->
+        <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+          <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              ${getLogoSVG(44)}
+              <div>
+                <div class="flex items-center gap-2">
+                  <h1 class="font-extrabold text-base sm:text-lg text-slate-900 leading-none">Kampus Byte</h1>
+                  <span class="px-2 py-0.5 rounded-md bg-orange-100 text-orange-700 font-bold text-[10px]">${student.id}</span>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-0.5">Smart bytes for a smarter campus.</p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+              ${activeOrders.length > 0 ? `
+                <button type="button" data-action="open-drawer" data-tab="token"
+                  class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-xs flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                  Token #${activeOrders[0].token}
+                </button>
+              ` : ''}
+              <button type="button" data-action="open-drawer" data-tab="token" aria-label="Menu"
+                class="p-2.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 transition">
+                <i data-lucide="more-vertical" class="w-5 h-5"></i>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div class="max-w-5xl mx-auto px-4 py-5 space-y-6 pb-28">
+
+          <!-- Live Ready Mobile Notification Banner -->
+          ${readyOrder && ui.dismissedAlertId !== readyOrder.token ? `
+            <div class="ready-pulse p-4 rounded-2xl bg-emerald-600 text-white shadow-lg flex items-center justify-between gap-4">
+              <div class="flex items-start gap-3">
+                <div class="p-2.5 rounded-xl bg-white/20 shrink-0">
+                  <i data-lucide="bell-ring" class="w-6 h-6"></i>
+                </div>
+                <div>
+                  <div class="text-[11px] uppercase tracking-wider font-extrabold text-emerald-100">
+                    Mobile Alert Sent to +91 ${student.mobile}
+                  </div>
+                  <h2 class="text-base sm:text-lg font-extrabold">Your order is ready!</h2>
+                  <p class="text-xs text-emerald-50 mt-0.5">
+                    Collect Token <strong>#${readyOrder.token}</strong> from <strong>${readyOrder.canteen}</strong> counter now.
+                  </p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button type="button" data-action="open-drawer" data-tab="token"
+                  class="px-3 py-2 rounded-xl bg-white text-emerald-700 font-bold text-xs hover:bg-emerald-50">
+                  View Pass
+                </button>
+                <button type="button" data-action="dismiss-banner" data-token="${readyOrder.token}"
+                  class="p-1.5 rounded-lg hover:bg-white/20 text-white text-xs font-bold">✕</button>
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- Today's Special Banner pushed from Master -->
+          ${activeSpecials.length > 0 ? `
+            <section class="space-y-2.5">
+              ${activeSpecials.map(sp => `
+                <div class="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-blue-950 to-orange-950 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div class="space-y-1">
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-orange-500 text-white text-[10px] font-extrabold uppercase tracking-wider">
+                      <i data-lucide="flame" class="w-3 h-3"></i> ${sp.badge} • ${sp.canteen}
+                    </div>
+                    <h2 class="text-lg font-extrabold">${sp.title}</h2>
+                    <p class="text-xs text-slate-300">${sp.description}</p>
+                  </div>
+                  <div class="flex items-center gap-3 shrink-0">
+                    <span class="text-xl font-extrabold text-orange-400">₹${sp.price}</span>
+                    <button type="button" data-action="add-special" data-id="${sp.id}"
+                      class="px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs shadow-md transition">
+                      + Add Special
+                    </button>
+                  </div>
+                </div>
+              `).join('')}
+            </section>
+          ` : ''}
+
+          <!-- 3 Canteens Selector -->
+          <section>
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-sm font-extrabold text-slate-800 uppercase tracking-wider">Select Campus Canteen</h2>
+              <span class="text-xs text-slate-500">Welcome, <strong>${student.name}</strong></span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              ${state.canteens.map(c => {
+                const active = ui.selectedCanteen === c;
+                return `
+                  <button type="button" data-action="select-canteen" data-canteen="${c}"
+                    class="p-4 rounded-2xl border text-left transition flex items-center justify-between ${active
+                      ? 'bg-orange-600 text-white border-orange-600 shadow-md shadow-orange-200'
+                      : 'bg-white text-slate-800 border-slate-200 hover:border-orange-300'}">
+                    <div>
+                      <div class="text-[10px] uppercase font-bold ${active ? 'text-orange-100' : 'text-slate-400'}">Campus Outlet</div>
+                      <div class="font-extrabold text-base mt-0.5">${c}</div>
+                    </div>
+                    <i data-lucide="utensils" class="w-5 h-5 ${active ? 'text-white' : 'text-orange-500'}"></i>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </section>
+
+          <!-- Value Combos Section -->
+          ${canteenCombos.length > 0 ? `
+            <section>
+              <h3 class="text-sm font-extrabold text-slate-800 mb-3 flex items-center gap-2">
+                <i data-lucide="sparkles" class="w-4 h-4 text-orange-500"></i> ${ui.selectedCanteen} Value Combos
+              </h3>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                ${canteenCombos.map(cb => `
+                  <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 flex items-center justify-between gap-3">
+                    <div>
+                      <span class="px-2 py-0.5 rounded-md bg-amber-200/80 text-amber-900 font-extrabold text-[10px] uppercase">Combo Deal</span>
+                      <h4 class="font-bold text-sm text-slate-900 mt-1">${cb.title}</h4>
+                      <p class="text-xs text-slate-600 mt-0.5">${cb.items}</p>
+                      <div class="font-extrabold text-orange-700 text-sm mt-1.5">₹${cb.price}</div>
+                    </div>
+                    <button type="button" data-action="add-combo" data-id="${cb.id}"
+                      class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shrink-0">
+                      + Add
+                    </button>
+                  </div>
+                `).join('')}
+              </div>
+            </section>
+          ` : ''}
+
+          <!-- Canteen Menu Items -->
+          <section>
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-extrabold text-slate-800">${ui.selectedCanteen} Menu</h3>
+              <span class="text-xs text-slate-500">${canteenItems.length} items</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              ${canteenItems.map(item => {
+                const inCart = ui.cart.find(c => c.id === item.id);
+                return `
+                  <div class="p-4 rounded-2xl bg-white border border-slate-200 flex items-center justify-between gap-3 ${!item.available ? 'opacity-60' : ''}">
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full ${item.veg ? 'bg-emerald-500' : 'bg-rose-500'}"></span>
+                        <span class="text-[11px] font-semibold text-slate-400">${item.category}</span>
+                      </div>
+                      <h4 class="font-bold text-sm text-slate-900 mt-1">${item.name}</h4>
+                      <div class="font-extrabold text-slate-800 text-sm mt-1">₹${item.price}</div>
+                    </div>
+
+                    <div>
+                      ${!item.available ? `
+                        <span class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 text-xs font-bold">Sold Out</span>
+                      ` : inCart ? `
+                        <div class="flex items-center gap-2 bg-orange-50 border border-orange-200 rounded-xl p-1">
+                          <button type="button" data-action="dec-qty" data-id="${item.id}" class="w-7 h-7 rounded-lg bg-white text-orange-600 font-extrabold shadow-2xs">-</button>
+                          <span class="text-xs font-extrabold px-1">${inCart.qty}</span>
+                          <button type="button" data-action="inc-qty" data-id="${item.id}" class="w-7 h-7 rounded-lg bg-orange-600 text-white font-extrabold">+</button>
+                        </div>
+                      ` : `
+                        <button type="button" data-action="add-item" data-id="${item.id}"
+                          class="px-4 py-2 rounded-xl bg-orange-50 hover:bg-orange-600 text-orange-700 hover:text-white border border-orange-200 font-bold text-xs transition">
+                          + Add
+                        </button>
+                      `}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        </div>
+
+        <!-- Floating Cart Bar -->
+        ${cartCount > 0 ? `
+          <div class="fixed bottom-4 left-4 right-4 z-40 max-w-2xl mx-auto">
+            <div class="p-3.5 sm:px-5 rounded-2xl bg-slate-900 text-white shadow-2xl border border-slate-700 flex items-center justify-between gap-4">
+              <div>
+                <div class="text-[11px] text-orange-300 font-bold uppercase">${ui.cart[0].canteen} • ${cartCount} Item(s)</div>
+                <div class="text-base font-extrabold">Total: ₹${cartTotal}</div>
+              </div>
+              <button type="button" data-action="open-checkout"
+                class="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-lg">
+                Proceed to QR Pay <i data-lucide="qr-code" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        ` : ''}
+      `;
+    }
+
+    function openDrawer(tab = 'token') {
+      ui.drawerTab = tab;
+      document.getElementById('drawer-logo').innerHTML = getLogoSVG(34);
+      document.getElementById('student-drawer-overlay').classList.remove('hidden');
+      document.getElementById('student-drawer').classList.remove('translate-x-full');
+      renderDrawerContent();
+      refreshIcons();
+    }
+
+    function closeDrawer() {
+      document.getElementById('student-drawer-overlay').classList.add('hidden');
+      document.getElementById('student-drawer').classList.add('translate-x-full');
+    }
+
+    function renderDrawerContent() {
+      const state = loadState();
+      const student = getCurrentStudent(state);
+      if (!student) return;
+
+      ['token', 'myself', 'history'].forEach(t => {
+        const el = document.getElementById(`dtab-${t}`);
+        if (!el) return;
+        el.className = t === ui.drawerTab
+          ? 'py-3 border-b-2 border-orange-500 text-orange-600 bg-white'
+          : 'py-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+      });
+
+      const body = document.getElementById('drawer-body');
+      const myOrders = state.orders.filter(o => o.userId === student.id).slice().reverse();
+      const myAlerts = state.alerts.filter(a => a.userId === student.id).slice().reverse();
+
+      if (ui.drawerTab === 'myself') {
+        body.innerHTML = `
+          <div class="p-5 rounded-2xl bg-gradient-to-br from-slate-900 to-blue-950 text-white space-y-3 shadow-lg">
+            <div class="flex items-center justify-between">
+              <span class="px-2.5 py-1 rounded-lg bg-orange-500 text-white text-[10px] font-extrabold uppercase">Verified Student Pass</span>
+              ${getLogoSVG(38)}
+            </div>
+            <div>
+              <div class="text-xs text-slate-300">Permanent Kampus ID</div>
+              <div class="text-2xl font-extrabold tracking-wider text-orange-400">${student.id}</div>
+            </div>
+            <div class="grid grid-cols-2 gap-3 pt-2 border-t border-white/10 text-xs">
+              <div>
+                <span class="text-slate-400 block text-[10px]">Student Name</span>
+                <span class="font-bold">${student.name}</span>
+              </div>
+              <div>
+                <span class="text-slate-400 block text-[10px]">Enrollment No.</span>
+                <span class="font-bold">${student.enrollment}</span>
+              </div>
+              <div>
+                <span class="text-slate-400 block text-[10px]">Mobile Number</span>
+                <span class="font-bold">+91 ${student.mobile}</span>
+              </div>
+              <div>
+                <span class="text-slate-400 block text-[10px]">Course / Branch</span>
+                <span class="font-bold">${student.course}</span>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (ui.drawerTab === 'token') {
+        const latest = myOrders[0];
+        body.innerHTML = `
+          ${!latest ? `
+            <div class="text-center py-10 px-4 bg-slate-50 rounded-2xl border border-dashed border-slate-300">
+              <p class="text-sm font-bold text-slate-700">No Active Token Yet</p>
+              <p class="text-xs text-slate-500 mt-1">Order from any canteen and scan QR to generate your live pickup token.</p>
+            </div>
+          ` : `
+            <div class="p-5 rounded-2xl border-2 ${latest.status === 'Completed' ? 'border-slate-300 bg-slate-100' : latest.status === 'Ready' ? 'border-emerald-500 bg-emerald-50/50' : 'border-orange-400 bg-orange-50/40'} space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-extrabold uppercase text-slate-500">${latest.canteen}</span>
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${
+                  latest.status === 'Completed'
+                    ? 'bg-rose-100 text-rose-700'
+                    : latest.status === 'Ready'
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-amber-100 text-amber-800'
+                }">
+                  ${latest.status === 'Completed' ? 'TOKEN EXPIRED' : latest.status === 'Ready' ? 'READY FOR PICKUP' : 'PREPARING'}
+                </span>
+              </div>
+              <div class="text-center py-2">
+                <div class="text-[11px] uppercase font-bold text-slate-500">Digital Token Number</div>
+                <div class="text-4xl font-extrabold tracking-widest ${latest.status === 'Completed' ? 'line-through text-slate-400' : 'text-slate-900'}">
+                  #${latest.token}
+                </div>
+              </div>
+              <div class="p-3 rounded-xl bg-white border border-slate-200 text-xs space-y-1.5">
+                <div class="flex justify-between"><span class="text-slate-500">Student:</span><span class="font-bold">${latest.studentName}</span></div>
+                <div class="flex justify-between"><span class="text-slate-500">Mobile:</span><span class="font-bold">+91 ${latest.mobile}</span></div>
+                <div class="flex justify-between"><span class="text-slate-500">Pickup Time:</span><span class="font-bold text-orange-700">${latest.pickupTime}</span></div>
+                <div class="flex justify-between"><span class="text-slate-500">Paid Amount:</span><span class="font-extrabold">₹${latest.total}</span></div>
+              </div>
+              <div class="text-xs text-slate-700">
+                <span class="font-bold block mb-1">Items:</span>
+                ${latest.items.map(i => `<div>• ${i.name} × ${i.qty}</div>`).join('')}
+              </div>
+            </div>
+          `}
+
+          ${myAlerts.length > 0 ? `
+            <div class="space-y-2 pt-2">
+              <h4 class="text-xs font-extrabold uppercase text-slate-500">Mobile Ready Notifications</h4>
+              ${myAlerts.map(al => `
+                <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+                  <div class="font-bold text-emerald-900">${al.message}</div>
+                  <div class="text-[10px] text-emerald-700 mt-1">Sent to +91 ${al.mobile} • ${al.time}</div>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+        `;
+      } else {
+        body.innerHTML = myOrders.length === 0 ? `
+          <p class="text-xs text-slate-500 text-center py-8">No previous orders found.</p>
+        ` : myOrders.map(o => `
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-white text-xs space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-slate-900">Token #${o.token} • ${o.canteen}</span>
+              <span class="px-2 py-0.5 rounded-md font-bold text-[10px] ${o.status === 'Completed' ? 'bg-slate-100 text-slate-600' : 'bg-emerald-100 text-emerald-700'}">
+                ${o.status === 'Completed' ? 'Expired / Completed' : o.status}
+              </span>
+            </div>
+            <div class="text-slate-600">${o.items.map(i => `${i.name} (×${i.qty})`).join(', ')}</div>
+            <div class="flex justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-100">
+              <span>Pickup: ${o.pickupTime}</span>
+              <span class="font-bold text-slate-800">₹${o.total}</span>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function openCheckoutModal() {
+      const state = loadState();
+      const student = getCurrentStudent(state);
+      if (!student || ui.cart.length === 0) return;
+
+      const total = ui.cart.reduce((s, i) => s + i.price * i.qty, 0);
+      const modal = document.getElementById('checkout-modal');
+      const body = document.getElementById('checkout-body');
+
+      body.innerHTML = `
+        <form id="qr-checkout-form" class="space-y-4">
+          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center gap-4">
+            <div class="p-2 bg-white rounded-xl border border-slate-200 shrink-0">
+              <svg width="76" height="76" viewBox="0 0 80 80" fill="none">
+                <rect width="80" height="80" rx="6" fill="#FFFFFF"/>
+                <rect x="8" y="8" width="22" height="22" stroke="#0F172A" stroke-width="4"/>
+                <rect x="14" y="14" width="10" height="10" fill="#0F172A"/>
+                <rect x="50" y="8" width="22" height="22" stroke="#0F172A" stroke-width="4"/>
+                <rect x="56" y="14" width="10" height="10" fill="#0F172A"/>
+                <rect x="8" y="50" width="22" height="22" stroke="#0F172A" stroke-width="4"/>
+                <rect x="14" y="56" width="10" height="10" fill="#0F172A"/>
+                <rect x="38" y="12" width="6" height="6" fill="#EA580C"/>
+                <rect x="38" y="26" width="6" height="14" fill="#0F172A"/>
+                <rect x="12" y="38" width="18" height="6" fill="#0F172A"/>
+                <rect x="38" y="48" width="12" height="6" fill="#EA580C"/>
+                <rect x="56" y="42" width="16" height="8" fill="#0F172A"/>
+                <rect x="44" y="60" width="26" height="10" fill="#0F172A"/>
+              </svg>
+            </div>
+            <div class="text-xs space-y-1">
+              <span class="px-2 py-0.5 rounded bg-orange-100 text-orange-700 font-bold text-[10px]">SCAN &amp; PAY UPI</span>
+              <div class="font-extrabold text-base text-slate-900">Amount: ₹${total}</div>
+              <div class="text-slate-500">Outlet: <strong>${ui.cart[0].canteen}</strong></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Student Name (Auto-Filled)</label>
+              <input type="text" id="chk-name" value="${student.name}" required
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-bold text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Mobile Number (Auto-Filled)</label>
+              <input type="tel" id="chk-mobile" value="${student.mobile}" required pattern="[0-9]{10}" maxlength="10"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-bold text-xs" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 mb-1.5">Preferred Food Pickup Time</label>
+            <div class="grid grid-cols-3 gap-2 mb-2">
+              ${['ASAP (10-15 mins)', 'In 15 Mins', 'In 30 Mins'].map(preset => `
+                <button type="button" data-action="set-pickup-preset" data-preset="${preset}"
+                  class="py-2 px-2 rounded-xl border text-[11px] font-bold transition ${ui.pickupPreset === preset
+                    ? 'bg-orange-600 text-white border-orange-600'
+                    : 'bg-white text-slate-700 border-slate-200 hover:border-orange-300'}">
+                  ${preset}
+                </button>
+              `).join('')}
+            </div>
+            <input type="text" id="chk-custom-time" value="${ui.customPickupTime}" placeholder="Or type custom time (e.g. 1:30 PM Lunch Break)"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:border-orange-500 outline-none" />
+          </div>
+
+          <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg transition">
+            Confirm QR Payment &amp; Generate Token
+          </button>
+        </form>
+      `;
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeCheckoutModal() {
+      const modal = document.getElementById('checkout-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function addToCart(entry) {
+      if (ui.cart.length > 0 && ui.cart[0].canteen !== entry.canteen) {
+        ui.cart = [];
+        showToast(`Switched cart to ${entry.canteen}`, 'info');
+      }
+      const existing = ui.cart.find(i => i.id === entry.id);
+      if (existing) existing.qty += 1;
+      else ui.cart.push({ ...entry, qty: 1 });
+      render();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      try {
+        if ('Notification' in window && Notification.permission === 'default') {
+          Notification.requestPermission();
+        }
+      } catch (e) {}
+
+      document.body.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-action]');
+        if (!btn) return;
+        const action = btn.getAttribute('data-action');
+        const state = loadState();
+
+        if (action === 'set-auth-tab') {
+          ui.authTab = btn.getAttribute('data-tab');
+          render();
+        } else if (action === 'fill-sample-id') {
+          const inp = document.getElementById('login-id-input');
+          if (inp) inp.value = 'KB-2026-4812';
+        } else if (action === 'select-canteen') {
+          ui.selectedCanteen = btn.getAttribute('data-canteen');
+          render();
+        } else if (action === 'add-item') {
+          const item = state.menu.find(m => m.id === btn.getAttribute('data-id'));
+          if (item) addToCart({ id: item.id, name: item.name, price: item.price, canteen: item.canteen });
+        } else if (action === 'add-combo') {
+          const cb = state.combos.find(c => c.id === btn.getAttribute('data-id'));
+          if (cb) addToCart({ id: cb.id, name: cb.title, price: cb.price, canteen: cb.canteen });
+        } else if (action === 'add-special') {
+          const sp = state.specials.find(s => s.id === btn.getAttribute('data-id'));
+          if (sp) {
+            ui.selectedCanteen = sp.canteen;
+            addToCart({ id: sp.id, name: sp.title, price: sp.price, canteen: sp.canteen });
+          }
+        } else if (action === 'inc-qty') {
+          const it = ui.cart.find(c => c.id === btn.getAttribute('data-id'));
+          if (it) { it.qty += 1; render(); }
+        } else if (action === 'dec-qty') {
+          const idx = ui.cart.findIndex(c => c.id === btn.getAttribute('data-id'));
+          if (idx > -1) {
+            if (ui.cart[idx].qty > 1) ui.cart[idx].qty -= 1;
+            else ui.cart.splice(idx, 1);
+            render();
+          }
+        } else if (action === 'open-drawer') {
+          openDrawer(btn.getAttribute('data-tab') || 'token');
+        } else if (action === 'close-drawer') {
+          closeDrawer();
+        } else if (action === 'switch-drawer-tab') {
+          ui.drawerTab = btn.getAttribute('data-tab');
+          renderDrawerContent();
+          refreshIcons();
+        } else if (action === 'student-logout') {
+          localStorage.removeItem(SESSION_KEY);
+          ui.currentUserId = null;
+          ui.cart = [];
+          closeDrawer();
+          render();
+        } else if (action === 'open-checkout') {
+          openCheckoutModal();
+        } else if (action === 'close-checkout') {
+          closeCheckoutModal();
+        } else if (action === 'set-pickup-preset') {
+          ui.pickupPreset = btn.getAttribute('data-preset');
+          openCheckoutModal();
+        } else if (action === 'dismiss-banner') {
+          ui.dismissedAlertId = btn.getAttribute('data-token');
+          render();
+        }
+      });
+
+      document.body.addEventListener('submit', (e) => {
+        const state = loadState();
+        if (e.target.id === 'student-login-form') {
+          e.preventDefault();
+          const entered = document.getElementById('login-id-input').value.trim().toUpperCase();
+          const found = state.users.find(u => u.id.toUpperCase() === entered);
+          if (!found) {
+            showToast('ID not found! Please check your ID or fill First-Time Form.', 'error');
+            return;
+          }
+          ui.currentUserId = found.id;
+          localStorage.setItem(SESSION_KEY, found.id);
+          showToast(`Welcome back, ${found.name}!`, 'success');
+          render();
+        } else if (e.target.id === 'student-register-form') {
+          e.preventDefault();
+          const name = document.getElementById('reg-name').value.trim();
+          const enrollment = document.getElementById('reg-enrollment').value.trim().toUpperCase();
+          const mobile = document.getElementById('reg-mobile').value.trim();
+          const course = document.getElementById('reg-course').value.trim();
+
+          const existing = state.users.find(u => u.enrollment === enrollment);
+          if (existing) {
+            ui.currentUserId = existing.id;
+            localStorage.setItem(SESSION_KEY, existing.id);
+            showToast(`Enrollment already registered! Logged in with ID ${existing.id}`, 'info');
+            render();
+            return;
+          }
+
+          const newId = 'KB-2026-' + Math.floor(1000 + Math.random() * 9000);
+          state.users.push({
+            id: newId,
+            name,
+            enrollment,
+            mobile,
+            course,
+            createdAt: new Date().toLocaleString()
+          });
+          saveState(state);
+          ui.currentUserId = newId;
+          localStorage.setItem(SESSION_KEY, newId);
+          showToast(`Permanent ID Generated: ${newId}`, 'success');
+          render();
+        } else if (e.target.id === 'qr-checkout-form') {
+          e.preventDefault();
+          const student = getCurrentStudent(state);
+          if (!student || ui.cart.length === 0) return;
+
+          const studentName = document.getElementById('chk-name').value.trim();
+          const mobile = document.getElementById('chk-mobile').value.trim();
+          const customTime = document.getElementById('chk-custom-time').value.trim();
+          const pickupTime = customTime || ui.pickupPreset;
+          const total = ui.cart.reduce((s, i) => s + i.price * i.qty, 0);
+          const token = String(Math.floor(100 + Math.random() * 900));
+
+          state.orders.push({
+            token,
+            userId: student.id,
+            enrollment: student.enrollment,
+            studentName,
+            mobile,
+            canteen: ui.cart[0].canteen,
+            items: ui.cart.map(i => ({ name: i.name, qty: i.qty, price: i.price })),
+            total,
+            pickupTime,
+            status: 'Preparing',
+            createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          });
+
+          saveState(state);
+          ui.cart = [];
+          ui.customPickupTime = '';
+          closeCheckoutModal();
+          render();
+          openDrawer('token');
+          showToast(`Payment Successful! Token #${token} generated.`, 'success');
+        }
+      });
+
+      window.addEventListener('storage', (e) => {
+        if (e.key === STORAGE_KEY) {
+          const state = loadState();
+          const student = getCurrentStudent(state);
+          if (student) {
+            const hasReady = state.orders.some(o => o.userId === student.id && o.status === 'Ready');
+            if (hasReady) playChime();
+          }
+          render();
+          if (!document.getElementById('student-drawer').classList.contains('translate-x-full')) {
+            renderDrawerContent();
+            refreshIcons();
+          }
+        }
+      });
+
+      render();
+    });
+  </script>
+</body>
+</html> 
